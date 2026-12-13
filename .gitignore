@@ -1,0 +1,52 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.js
+
+# testing
+/coverage
+/playwright-report
+/test-results
+/.auth
+
+# next.js
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+
+# production
+/build
+
+# environment files (keep the *.example templates)
+.env
+.env.*
+!.env.*.example
+!.env.example
+
+# runtime data
+/backups
+/storage
+/uploads
+/public/uploads
+
+# local database artifacts
+/prisma/*.db
+/prisma/*.db-journal
+
+# logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS / editor / tooling
+.DS_Store
+Thumbs.db
+*.pem
+.tmp/
+.idea/
+.vscode/
+.cursor/
+.react-doctor/
+.codebase-memory/

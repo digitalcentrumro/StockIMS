@@ -1,0 +1,1376 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String  @id @default(cuid())
+  name         String?
+  username     String  @unique
+  password     String? // Nullable for Microsoft OAuth users
+  avatar       String? // URL or path to avatar image
+  authProvider String? // "microsoft" or "local"
+  roleId       String
+  role         Role    @relation(fields: [roleId], references: [id])
+
+  // Permission flags
+  canManageUsers          Boolean @default(false)
+  canManageOffices        Boolean @default(false)
+  canManageEquipmentTypes Boolean @default(false)
+  canManageBackups        Boolean @default(false)
+  permissionOverrides     Json?
+
+  // Notification preferences
+  notificationSettings String? // User's notification preferences (JSON string)
+
+  // Account lockout
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime? // Account locked until this time (null if not locked)
+
+  // Account and session security
+  isActive          Boolean   @default(true)
+  sessionVersion    Int       @default(0)
+  lastLoginAt       DateTime?
+  passwordChangedAt DateTime?
+  mfaEnabled        Boolean   @default(false)
+  mfaSecret         String?
+  mfaEnabledAt      DateTime?
+  deletedAt         DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  assignedOffices             UserOffice[]
+  auditLogs                   AuditLog[]
+  employeeNotes               EmployeeNote[]
+  equipmentNotes              EquipmentNote[]
+  equipmentStatusHistory      EquipmentStatusHistory[]
+  licenseCategoryPermissions  UserLicenseCategoryPermission[]
+  networkingPermissions       UserNetworkingPermission[]
+  notifications               Notification[]
+  employeeTracking            EmployeeTracking[]
+  officeEquipmentAssignments  OfficeEquipmentAssignment[]
+  kanbanOwnedItems            KanbanItem[]                    @relation("KanbanOwner")
+  kanbanCreatedItems          KanbanItem[]                    @relation("KanbanCreator")
+  kanbanAssignedItems         KanbanItem[]                    @relation("KanbanAssignee")
+  kanbanNotes                 KanbanNote[]                    @relation("KanbanNoteAuthor")
+  licenseAssignmentsPerformed LicenseAssignment[]             @relation("LicenseAssignedBy")
+  lookupHistory               UserLookupHistory[]
+  equipmentRecoveries         EquipmentRecovery[]             @relation("RecoveryEngineer")
+  stockyConversations         StockyConversation[]
+
+  @@index([username])
+  @@index([roleId])
+  @@index([deletedAt])
+  @@map("users")
+}
+
+model StockyConversation {
+  id                String          @id @default(cuid())
+  userId            String
+  scopeKey          String          @unique
+  conversationState Json?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages          StockyMessage[]
+
+  @@index([userId])
+  @@map("stocky_conversations")
+}
+
+model StockyMessage {
+  id             String              @id @default(cuid())
+  conversationId String
+  role           String
+  content        String              @db.Text
+  references     Json?
+  createdAt      DateTime            @default(now())
+  conversation   StockyConversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("stocky_messages")
+}
+
+model Role {
+  id            String   @id @default(cuid())
+  name          String   @unique // e.g., "Owner", "User"
+  isSystem      Boolean  @default(false) // System roles cannot be deleted
+  hasFullAccess Boolean  @default(false) // Roles with full access get all permissions
+  permissions   Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  users User[]
+
+  @@map("roles")
+}
+
+model Office {
+  id              String   @id @default(cuid())
+  name            String   @unique
+  country         String?
+  address         String?
+  latitude        Float?
+  longitude       Float?
+  geocodedAddress String?
+  addressPlaceId  String?
+  officeManager   String?
+  contactNumber   String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  users                      UserOffice[]
+  employees                  Employee[]
+  equipment                  Equipment[]
+  equipmentTypes             EquipmentType[]
+  networkingEquipment        NetworkingEquipment[]
+  networkingPermissions      UserNetworkingPermission[]
+  officeEquipmentAssignments OfficeEquipmentAssignment[]
+  accessories                InventoryAccessory[]
+  consumables                InventoryConsumable[]
+  components                 InventoryComponent[]
+  recoveryDestinations       EquipmentRecovery[]         @relation("RecoveryOffice")
+
+  @@map("offices")
+}
+
+model Organization {
+  id         String   @id @default(cuid())
+  name       String
+  slug       String?  @unique
+  ownerEmail String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("organizations")
+}
+
+model PresentationFeatureImage {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  title     String
+  imageUrl  String?
+  caption   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("presentation_feature_images")
+}
+
+model UserOffice {
+  id        String   @id @default(cuid())
+  userId    String
+  officeId  String
+  createdAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  office Office @relation(fields: [officeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, officeId])
+  @@map("user_offices")
+}
+
+model UserLookupHistory {
+  id         String   @id @default(cuid())
+  userId     String
+  entityType String
+  entityId   String
+  context    String   @default("default")
+  selectedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, entityType, entityId, context])
+  @@index([userId, entityType, context, selectedAt])
+  @@map("user_lookup_history")
+}
+
+model Employee {
+  id                String    @id @default(cuid())
+  name              String
+  jobTitle          String
+  department        String?
+  officeId          String
+  startDate         DateTime
+  endDate           DateTime?
+  requestTicket     String? // REQ-XXXX format (onboarding ticket)
+  offboardingTicket String? // REQ-XXXX format
+  remoteWork        String? // "Yes", "No", or "Hybrid"
+  entity            String? // Entity name (e.g., "Pine Solutions")
+  lineManager       String?
+  searchText        String    @default("")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  office               Office                @relation(fields: [officeId], references: [id])
+  equipmentAssignments EquipmentAssignment[]
+  transferHistoryFrom  EquipmentTransfer[]   @relation("FromEmployee")
+  transferHistoryTo    EquipmentTransfer[]   @relation("ToEmployee")
+  notes                EmployeeNote[]
+  documents            EmployeeDocument[]
+  licenseAssignments   LicenseAssignment[]
+  tracking             EmployeeTracking[]
+  accessoryAssignments AccessoryAssignment[]
+  recoveriesFrom       EquipmentRecovery[]   @relation("RecoveryFromEmployee")
+  recoveriesTo         EquipmentRecovery[]   @relation("RecoveryToEmployee")
+
+  @@index([officeId])
+  @@index([name])
+  @@index([department])
+  @@index([requestTicket])
+  @@index([startDate])
+  @@index([endDate])
+  @@index([createdAt])
+  @@index([officeId, name])
+  @@index([name, startDate])
+  @@index([searchText])
+  @@map("employees")
+}
+
+model EquipmentCategory {
+  id                   String   @id @default(cuid())
+  name                 String   @unique
+  assignmentType       String   @default("EMPLOYEE") // EMPLOYEE or OFFICE
+  requiresSerialNumber Boolean  @default(false)
+  requiresImei         Boolean  @default(false)
+  iconType             String   @default("POOL") // POOL or CUSTOM_SVG
+  iconKey              String?
+  iconSvg              String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  equipmentTypes EquipmentType[]
+
+  @@map("equipment_categories")
+}
+
+model EquipmentType {
+  id         String  @id @default(cuid())
+  name       String // e.g., "Lenovo E14", "MacBook Pro 14"", "iPhone 16e" (removed @unique to allow multiple configurations)
+  category   String // e.g., "Laptop", "Phone", "Accessory", "Monitor", "Workstation" (kept for backward compatibility)
+  categoryId String? // Reference to EquipmentCategory
+  isCustom   Boolean @default(false)
+
+  // Default specs for custom builds (auto-fill when creating equipment)
+  defaultCpu     String?
+  defaultRam     String?
+  defaultStorage String?
+  defaultGpu     String?
+  imagePath      String?
+  imageFileName  String?
+  imageMimeType  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  officeId          String?
+  office            Office?                 @relation(fields: [officeId], references: [id])
+  equipmentCategory EquipmentCategory?      @relation(fields: [categoryId], references: [id])
+  equipment         Equipment[]
+  templateItems     EquipmentTemplateItem[]
+
+  @@index([categoryId])
+  @@map("equipment_types")
+}
+
+model EquipmentTemplate {
+  id          String                  @id @default(cuid())
+  name        String // e.g., "Standard Developer Setup", "Remote Worker Setup"
+  description String?
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+  items       EquipmentTemplateItem[]
+
+  @@map("equipment_templates")
+}
+
+model EquipmentTemplateItem {
+  id              String            @id @default(cuid())
+  templateId      String
+  equipmentTypeId String
+  quantity        Int               @default(1)
+  template        EquipmentTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  equipmentType   EquipmentType     @relation(fields: [equipmentTypeId], references: [id])
+
+  @@map("equipment_template_items")
+}
+
+model Equipment {
+  id                 String    @id @default(cuid())
+  equipmentTypeId    String
+  assetTag           String?   @unique
+  publicQrToken      String?   @unique
+  qrGeneratedAt      DateTime? @default(now())
+  qrGroupId          String?
+  serialNumber       String?   @unique
+  imei               String? // For phones
+  status             String    @default("IN_STOCK") // IN_STOCK, ASSIGNED, TRANSFERRED, or RETIRED
+  lifecycleStage     String    @default("READY") // ORDERED, RECEIVED, IN_PREP, READY, ASSIGNED, IN_REPAIR, LOST, STOLEN, RETIRED, DISPOSED
+  lifecycleStartDate DateTime? // Optional lifecycle start date
+
+  // Optional procurement and warranty metadata
+  supplier          String?
+  purchaseCost      Decimal?  @db.Decimal(12, 2)
+  currency          String?
+  purchaseOrder     String?
+  warrantyStartDate DateTime?
+  warrantyEndDate   DateTime?
+  contractReference String?
+
+  // Specs (for standard equipment - laptops only)
+  cpu     String?
+  ram     String?
+  storage String?
+  gpu     String?
+
+  // Custom workstation specs
+  customCpu     String?
+  customRam     String?
+  customStorage String?
+  customGpu     String?
+
+  officeId  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  equipmentType       EquipmentType              @relation(fields: [equipmentTypeId], references: [id])
+  office              Office                     @relation(fields: [officeId], references: [id])
+  assignments         EquipmentAssignment[]
+  officeAssignment    OfficeEquipmentAssignment?
+  transfers           EquipmentTransfer[]
+  recoveries          EquipmentRecovery[]
+  invoices            EquipmentInvoice[]
+  notes               EquipmentNote[]
+  statusHistory       EquipmentStatusHistory[]
+  lifecycleAlerts     EquipmentLifecycleAlert[]
+  installedComponents InventoryComponent[]       @relation("InstalledComponents")
+  maintenanceRecords  MaintenanceRecord[]
+  qrGroup             EquipmentQrGroup?          @relation(fields: [qrGroupId], references: [id], onDelete: SetNull)
+
+  @@index([officeId])
+  @@index([status])
+  @@index([assetTag])
+  @@index([publicQrToken])
+  @@index([qrGeneratedAt])
+  @@index([qrGroupId])
+  @@index([lifecycleStage])
+  @@index([equipmentTypeId])
+  @@index([serialNumber])
+  @@index([createdAt])
+  @@index([officeId, status])
+  @@index([officeId, equipmentTypeId])
+  @@index([status, createdAt])
+  @@index([imei])
+  @@map("equipment")
+}
+
+model EquipmentAssignment {
+  id             String   @id @default(cuid())
+  equipmentId    String
+  employeeId     String
+  assignedDate   DateTime @default(now())
+  purchaseTicket String? // PUR-XXXX format
+  requestTicket  String? // REQ-XXXX format
+  notes          String?
+  assignedBy     String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  equipment Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  employee  Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([equipmentId])
+  @@index([employeeId])
+  @@index([purchaseTicket])
+  @@index([requestTicket])
+  @@index([assignedDate])
+  @@index([assignedBy])
+  @@map("equipment_assignments")
+}
+
+model OfficeEquipmentAssignment {
+  id             String   @id @default(cuid())
+  equipmentId    String   @unique
+  officeId       String
+  assignedDate   DateTime @default(now())
+  purchaseTicket String? // PUR-XXXX format
+  requestTicket  String? // REQ-XXXX format
+  notes          String?
+  assignedBy     String // User ID who assigned
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  equipment Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  office    Office    @relation(fields: [officeId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [assignedBy], references: [id])
+
+  @@index([equipmentId])
+  @@index([officeId])
+  @@index([assignedBy])
+  @@index([purchaseTicket])
+  @@index([requestTicket])
+  @@index([assignedDate])
+  @@map("office_equipment_assignments")
+}
+
+model EquipmentInvoice {
+  id          String   @id @default(cuid())
+  equipmentId String
+  fileName    String
+  filePath    String // Path to stored file
+  fileSize    Int // File size in bytes
+  mimeType    String // MIME type (e.g., application/pdf, image/jpeg)
+  uploadedBy  String // User ID who uploaded
+  createdAt   DateTime @default(now())
+
+  equipment Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+
+  @@index([equipmentId])
+  @@index([uploadedBy])
+  @@map("equipment_invoices")
+}
+
+model EquipmentInvoiceStorageDeletion {
+  id            String    @id @default(cuid())
+  objectKey     String    @unique
+  reason        String
+  attempts      Int       @default(0)
+  deleteAfter   DateTime  @default(now())
+  lastAttemptAt DateTime?
+  lastError     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([deleteAfter, createdAt])
+  @@map("equipment_invoice_storage_deletions")
+}
+
+model EquipmentTransfer {
+  id             String   @id @default(cuid())
+  equipmentId    String
+  fromEmployeeId String
+  toEmployeeId   String
+  transferDate   DateTime @default(now())
+  notes          String?
+  createdAt      DateTime @default(now())
+
+  equipment    Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  fromEmployee Employee  @relation("FromEmployee", fields: [fromEmployeeId], references: [id])
+  toEmployee   Employee  @relation("ToEmployee", fields: [toEmployeeId], references: [id])
+
+  @@index([equipmentId])
+  @@index([fromEmployeeId])
+  @@index([toEmployeeId])
+  @@index([transferDate])
+  @@map("equipment_transfers")
+}
+
+model EquipmentRecovery {
+  id                String   @id @default(cuid())
+  equipmentId       String
+  fromEmployeeId    String
+  recoveryType      String
+  toOfficeId        String?
+  toEmployeeId      String?
+  offboardingTicket String?
+  notes             String?
+  recoveredById     String?
+  recoveryDate      DateTime @default(now())
+  createdAt         DateTime @default(now())
+
+  equipment    Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  fromEmployee Employee  @relation("RecoveryFromEmployee", fields: [fromEmployeeId], references: [id])
+  toOffice     Office?   @relation("RecoveryOffice", fields: [toOfficeId], references: [id], onDelete: SetNull)
+  toEmployee   Employee? @relation("RecoveryToEmployee", fields: [toEmployeeId], references: [id], onDelete: SetNull)
+  recoveredBy  User?     @relation("RecoveryEngineer", fields: [recoveredById], references: [id], onDelete: SetNull)
+
+  @@index([equipmentId])
+  @@index([fromEmployeeId])
+  @@index([toOfficeId])
+  @@index([toEmployeeId])
+  @@index([recoveredById])
+  @@index([recoveryType])
+  @@index([recoveryDate])
+  @@map("equipment_recoveries")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  actorType String   @default("USER") // USER or SYSTEM; system actors are not login accounts
+  action    String // CREATE, UPDATE, DELETE, ASSIGN, TRANSFER, etc.
+  entity    String // User, Employee, Equipment, Assignment, etc.
+  entityId  String?
+  details   String? // JSON string with change details
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+  inventoryChangeIndex InventoryChangeIndex?
+
+  @@index([userId])
+  @@index([actorType])
+  @@index([action])
+  @@index([entity])
+  @@index([createdAt])
+  @@index([entityId])
+  @@index([userId, createdAt])
+  @@index([entity, entityId, createdAt])
+  @@index([entity, action, createdAt])
+  @@map("audit_logs")
+}
+
+model RealtimeEvent {
+  sequence   BigInt   @id @default(autoincrement())
+  scopes     String
+  action     String
+  entity     String
+  entityId   String?
+  occurredAt DateTime @default(now())
+
+  @@index([occurredAt])
+  @@map("realtime_events")
+}
+
+model InventoryChangeIndex {
+  id               String   @id @default(cuid())
+  auditLogId       String   @unique
+  groupKey         String
+  officeId         String
+  officeName       String
+  normalizedEntity String
+  action           String
+  changeDate       DateTime
+  searchText       String   @default("")
+
+  auditLog AuditLog @relation(fields: [auditLogId], references: [id], onDelete: Cascade)
+
+  @@index([groupKey, changeDate])
+  @@index([officeId, changeDate])
+  @@index([action, changeDate])
+  @@index([normalizedEntity, action, changeDate])
+  @@index([changeDate])
+  @@index([searchText])
+  @@map("inventory_change_index")
+}
+
+model EmployeeNote {
+  id         String   @id @default(cuid())
+  employeeId String
+  userId     String
+  note       String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id])
+
+  @@index([employeeId])
+  @@index([userId])
+  @@map("employee_notes")
+}
+
+model EmployeeDocument {
+  id           String   @id @default(cuid())
+  employeeId   String
+  fileName     String
+  filePath     String // Path to stored file
+  fileSize     Int // File size in bytes
+  mimeType     String // MIME type (e.g., application/pdf, image/jpeg)
+  documentType String // Onboarding Document, Offboarding Document, Invoice, Other
+  uploadedBy   String // User ID who uploaded
+  createdAt    DateTime @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId])
+  @@index([uploadedBy])
+  @@index([documentType])
+  @@map("employee_documents")
+}
+
+model EquipmentNote {
+  id          String   @id @default(cuid())
+  equipmentId String
+  userId      String
+  note        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  equipment Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([equipmentId])
+  @@index([userId])
+  @@map("equipment_notes")
+}
+
+model EquipmentStatusHistory {
+  id          String   @id @default(cuid())
+  equipmentId String
+  fromStatus  String
+  toStatus    String
+  reason      String? // Optional reason for status change
+  changedBy   String // User ID who changed the status
+  changedAt   DateTime @default(now())
+
+  equipment Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [changedBy], references: [id])
+
+  @@index([equipmentId])
+  @@index([changedBy])
+  @@index([changedAt])
+  @@map("equipment_status_history")
+}
+
+model EquipmentLifecycleAlert {
+  id          String   @id @default(cuid())
+  equipmentId String
+  alertType   String // 'expiring_1year', 'expiring_6months', 'expiring_3months', 'expired'
+  sentAt      DateTime @default(now())
+
+  equipment Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+
+  @@unique([equipmentId, alertType])
+  @@index([equipmentId])
+  @@index([sentAt])
+  @@map("equipment_lifecycle_alerts")
+}
+
+model EquipmentSpec {
+  id        String   @id @default(cuid())
+  type      String // CPU, RAM, STORAGE, GPU
+  value     String
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([type, value])
+  @@index([type, order])
+  @@map("equipment_specs")
+}
+
+model Integration {
+  id        String   @id @default(cuid())
+  name      String   @unique // e.g. "azure_sso", "ticket_settings", "backups"
+  enabled   Boolean  @default(false)
+  config    String // JSON string with integration-specific config
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("integrations")
+}
+
+model AssetTagRegistry {
+  id            String   @id @default(cuid())
+  tag           String
+  normalizedTag String   @unique
+  entity        String
+  entityId      String?
+  typeCode      Int?
+  categoryCode  Int?
+  sequence      Int?
+  status        String   @default("RESERVED") // RESERVED, ACTIVE, RETIRED, LEGACY
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([entity, entityId])
+  @@index([status])
+  @@map("asset_tag_registry")
+}
+
+model AssetTagCode {
+  id        String   @id @default(cuid())
+  entity    String
+  dimension String // TYPE or CATEGORY
+  sourceKey String
+  code      Int
+  label     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([entity, dimension, sourceKey])
+  @@unique([entity, dimension, code])
+  @@index([entity, dimension])
+  @@map("asset_tag_codes")
+}
+
+model AssetTagCounter {
+  scope     String   @id
+  nextValue Int      @default(1)
+  updatedAt DateTime @updatedAt
+
+  @@map("asset_tag_counters")
+}
+
+model ImportMappingProfile {
+  id         String   @id @default(cuid())
+  importType String
+  name       String
+  mappings   String // JSON string mapping source columns to StockIMS fields
+  createdBy  String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([importType, name])
+  @@index([importType])
+  @@map("import_mapping_profiles")
+}
+
+model ImportJob {
+  id         String   @id @default(cuid())
+  importType String
+  status     String   @default("PREVIEW") // PREVIEW, COMPLETED, FAILED
+  summary    String // JSON string with counts and row-level issues
+  mapping    String // JSON string used for this import
+  createdBy  String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([importType])
+  @@index([status])
+  @@index([createdAt])
+  @@map("import_jobs")
+}
+
+model IntegrationSyncJob {
+  id        String               @id @default(cuid())
+  provider  String
+  mode      String               @default("PREVIEW") // PREVIEW, CREATE_MISSING, UPDATE_SELECTED
+  status    String               @default("PENDING") // PENDING, RUNNING, COMPLETED, FAILED
+  mapping   String? // JSON mapping profile snapshot
+  summary   String? // JSON summary
+  createdBy String
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+  logs      IntegrationSyncLog[]
+
+  @@index([provider])
+  @@index([status])
+  @@index([createdAt])
+  @@map("integration_sync_jobs")
+}
+
+model IntegrationSyncLog {
+  id        String   @id @default(cuid())
+  jobId     String
+  level     String   @default("INFO") // INFO, WARNING, ERROR
+  message   String
+  details   String?
+  createdAt DateTime @default(now())
+
+  job IntegrationSyncJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+  @@index([level])
+  @@map("integration_sync_logs")
+}
+
+model LabelTemplate {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  config    String // JSON string with layout, fields, and size
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("label_templates")
+}
+
+model InventoryAccessory {
+  id            String   @id @default(cuid())
+  name          String
+  category      String?
+  categoryId    String?
+  assetTag      String?  @unique
+  publicQrToken String   @unique @default(dbgenerated("'aqr_' || md5(random()::text || clock_timestamp()::text)"))
+  qrGeneratedAt DateTime @default(now())
+  serialNumber  String?
+  status        String   @default("IN_STOCK") // IN_STOCK, ASSIGNED, RETIRED
+  officeId      String
+  imagePath     String?
+  imageFileName String?
+  imageMimeType String?
+  notes         String?
+  unitCost      Decimal? @db.Decimal(12, 2)
+  currency      String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  office            Office                @relation(fields: [officeId], references: [id])
+  accessoryCategory AccessoryCategory?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  assignments       AccessoryAssignment[]
+
+  @@index([officeId])
+  @@index([categoryId])
+  @@index([status])
+  @@index([assetTag])
+  @@index([publicQrToken])
+  @@index([qrGeneratedAt])
+  @@index([serialNumber])
+  @@index([name, categoryId, category, updatedAt])
+  @@map("inventory_accessories")
+}
+
+model EquipmentQrGroup {
+  id        String      @id @default(cuid())
+  name      String
+  token     String      @unique
+  createdBy String
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  equipment Equipment[]
+
+  @@index([createdAt])
+  @@map("equipment_qr_groups")
+}
+
+model AccessoryCategory {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  iconType  String   @default("POOL")
+  iconKey   String?
+  iconSvg   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  accessories InventoryAccessory[]
+
+  @@map("accessory_categories")
+}
+
+model AccessoryAssignment {
+  id            String    @id @default(cuid())
+  accessoryId   String
+  employeeId    String
+  assignedAt    DateTime  @default(now())
+  returnedAt    DateTime?
+  requestTicket String?
+  notes         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accessory InventoryAccessory @relation(fields: [accessoryId], references: [id], onDelete: Cascade)
+  employee  Employee           @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([accessoryId])
+  @@index([employeeId])
+  @@index([returnedAt])
+  @@index([requestTicket])
+  @@map("accessory_assignments")
+}
+
+model InventoryConsumable {
+  id           String   @id @default(cuid())
+  name         String
+  category     String?
+  categoryId   String?
+  assetTag     String?  @unique
+  officeId     String
+  quantity     Int      @default(0)
+  minimumStock Int      @default(0)
+  isLowStock   Boolean  @default(false)
+  unit         String?
+  notes        String?
+  unitCost     Decimal? @db.Decimal(12, 2)
+  currency     String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  office             Office                  @relation(fields: [officeId], references: [id])
+  consumableCategory ConsumableCategory?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  transactions       ConsumableTransaction[]
+
+  @@unique([name, officeId])
+  @@index([officeId])
+  @@index([categoryId])
+  @@index([assetTag])
+  @@index([quantity])
+  @@index([isLowStock])
+  @@map("inventory_consumables")
+}
+
+model ConsumableCategory {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  iconType  String   @default("POOL")
+  iconKey   String?
+  iconSvg   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  consumables InventoryConsumable[]
+
+  @@map("consumable_categories")
+}
+
+model ConsumableTransaction {
+  id           String   @id @default(cuid())
+  consumableId String
+  quantity     Int
+  action       String // ADD, CONSUME, ADJUST
+  notes        String?
+  createdBy    String
+  createdAt    DateTime @default(now())
+
+  consumable InventoryConsumable @relation(fields: [consumableId], references: [id], onDelete: Cascade)
+
+  @@index([consumableId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("consumable_transactions")
+}
+
+model InventoryComponent {
+  id                   String    @id @default(cuid())
+  name                 String
+  componentType        String
+  role                 String?
+  categoryId           String?
+  assetTag             String?   @unique
+  serialNumber         String?
+  specs                String?
+  status               String    @default("IN_STOCK") // IN_STOCK, INSTALLED, RETIRED, CONSUMED
+  officeId             String
+  installedEquipmentId String?
+  installedAt          DateTime?
+  notes                String?
+  unitCost             Decimal?  @db.Decimal(12, 2)
+  currency             String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  office             Office             @relation(fields: [officeId], references: [id])
+  componentCategory  ComponentCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  installedEquipment Equipment?         @relation("InstalledComponents", fields: [installedEquipmentId], references: [id], onDelete: SetNull)
+
+  @@index([officeId])
+  @@index([categoryId])
+  @@index([componentType])
+  @@index([role])
+  @@index([installedEquipmentId, role])
+  @@index([status])
+  @@index([assetTag])
+  @@index([serialNumber])
+  @@index([installedEquipmentId])
+  @@map("inventory_components")
+}
+
+model ComponentCategory {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  iconType  String   @default("POOL")
+  iconKey   String?
+  iconSvg   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  components InventoryComponent[]
+
+  @@map("component_categories")
+}
+
+model MaintenanceRecord {
+  id             String    @id @default(cuid())
+  equipmentId    String
+  status         String    @default("OPEN") // OPEN, RETURNED, CLOSED
+  provider       String?
+  issue          String
+  rmaTicket      String?
+  dateSent       DateTime  @default(now())
+  expectedReturn DateTime?
+  returnedAt     DateTime?
+  cost           Decimal?  @db.Decimal(12, 2)
+  currency       String?
+  resolution     String?
+  createdBy      String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+  deletedBy      String?
+
+  equipment   Equipment               @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  attachments MaintenanceAttachment[]
+
+  @@index([equipmentId])
+  @@index([status])
+  @@index([dateSent])
+  @@map("maintenance_records")
+}
+
+model MaintenanceAttachment {
+  id                  String   @id @default(cuid())
+  maintenanceRecordId String
+  fileName            String
+  fileUrl             String
+  fileType            String?
+  notes               String?
+  uploadedBy          String
+  createdAt           DateTime @default(now())
+
+  maintenanceRecord MaintenanceRecord @relation(fields: [maintenanceRecordId], references: [id], onDelete: Cascade)
+
+  @@index([maintenanceRecordId])
+  @@index([uploadedBy])
+  @@map("maintenance_attachments")
+}
+
+model WorkflowFieldSetting {
+  id           String   @id @default(cuid())
+  workflowKey  String
+  fieldKey     String
+  label        String
+  enabled      Boolean  @default(true)
+  required     Boolean  @default(false)
+  helperText   String?
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([workflowKey, fieldKey])
+  @@index([workflowKey])
+  @@map("workflow_field_settings")
+}
+
+model LicenseCategory {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  iconType  String   @default("POOL")
+  iconKey   String?
+  iconSvg   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  licenses        License[]
+  products        LicenseProduct[]
+  userPermissions UserLicenseCategoryPermission[]
+
+  @@map("license_categories")
+}
+
+model LicenseProduct {
+  id            String   @id @default(cuid())
+  name          String
+  categoryId    String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  imagePath     String?
+  imageFileName String?
+  imageMimeType String?
+  archived      Boolean  @default(false)
+
+  category LicenseCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  licenses License[]
+
+  @@unique([categoryId, name])
+  @@index([categoryId])
+  @@index([name])
+  @@map("license_products")
+}
+
+model License {
+  id             String    @id @default(cuid())
+  name           String
+  categoryId     String
+  productId      String?
+  licenseType    String    @default("KEY") // KEY, SUBSCRIPTION
+  period         String    @default("PERMANENT") // PERMANENT, MONTHLY, QUARTERLY, ANNUAL, CUSTOM
+  startDate      DateTime?
+  licenseKey     String? // Can be masked like Azure SSO secrets
+  purchaseDate   DateTime?
+  expirationDate DateTime?
+  status         String    @default("ACTIVE") // ACTIVE, EXPIRED, RENEWAL_NEEDED
+  unitCost       Decimal?  @db.Decimal(12, 2)
+  currency       String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  category          LicenseCategory     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  product           LicenseProduct?     @relation(fields: [productId], references: [id], onDelete: SetNull)
+  assignedEmployees LicenseAssignment[]
+
+  @@index([categoryId])
+  @@index([productId])
+  @@index([licenseType])
+  @@index([period])
+  @@index([status])
+  @@index([expirationDate])
+  @@index([createdAt])
+  @@map("licenses")
+}
+
+model LicenseAssignment {
+  id            String   @id @default(cuid())
+  licenseId     String
+  employeeId    String
+  assignedAt    DateTime @default(now())
+  requestTicket String? // REQ-XXXX format
+  notes         String?
+  assignedById  String?
+
+  license    License  @relation(fields: [licenseId], references: [id], onDelete: Cascade)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  assignedBy User?    @relation("LicenseAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@unique([licenseId, employeeId])
+  @@index([licenseId])
+  @@index([employeeId])
+  @@index([requestTicket])
+  @@index([assignedAt])
+  @@index([assignedById])
+  @@map("license_assignments")
+}
+
+model UserLicenseCategoryPermission {
+  id         String   @id @default(cuid())
+  userId     String
+  categoryId String
+  createdAt  DateTime @default(now())
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category LicenseCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, categoryId])
+  @@index([userId])
+  @@index([categoryId])
+  @@map("user_license_category_permissions")
+}
+
+model NetworkingEquipmentType {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  icon      String? // Icon name or emoji for canvas display
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  equipment NetworkingEquipment[]
+
+  @@map("networking_equipment_types")
+}
+
+model NetworkingEquipment {
+  id           String   @id @default(cuid())
+  name         String
+  assetTag     String?  @unique
+  typeId       String
+  officeId     String
+  ipAddress    String?
+  macAddress   String?
+  model        String?
+  serialNumber String?
+  room         String?
+  rack         String?
+  port         String?
+  positionX    Float? // Canvas X position
+  positionY    Float? // Canvas Y position
+  status       String   @default("ACTIVE") // ACTIVE or INACTIVE
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  type            NetworkingEquipmentType @relation(fields: [typeId], references: [id])
+  office          Office                  @relation(fields: [officeId], references: [id])
+  connectionsFrom NetworkingConnection[]  @relation("FromEquipment")
+  connectionsTo   NetworkingConnection[]  @relation("ToEquipment")
+
+  @@index([officeId])
+  @@index([typeId])
+  @@index([status])
+  @@index([assetTag])
+  @@map("networking_equipment")
+}
+
+model NetworkingConnection {
+  id              String   @id @default(cuid())
+  fromEquipmentId String
+  toEquipmentId   String
+  connectionType  String // e.g., "Ethernet", "Fiber", "WiFi"
+  fromPort        String? // Port number/name on source equipment
+  toPort          String? // Port number/name on destination equipment
+  sourceHandle    String? // Exact canvas connector selected on source equipment
+  targetHandle    String? // Exact canvas connector selected on destination equipment
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  fromEquipment NetworkingEquipment @relation("FromEquipment", fields: [fromEquipmentId], references: [id], onDelete: Cascade)
+  toEquipment   NetworkingEquipment @relation("ToEquipment", fields: [toEquipmentId], references: [id], onDelete: Cascade)
+
+  @@unique([fromEquipmentId, toEquipmentId])
+  @@index([fromEquipmentId])
+  @@index([toEquipmentId])
+  @@map("networking_connections")
+}
+
+model UserNetworkingPermission {
+  id        String   @id @default(cuid())
+  userId    String
+  officeId  String
+  createdAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  office Office @relation(fields: [officeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, officeId])
+  @@index([userId])
+  @@index([officeId])
+  @@map("user_networking_permissions")
+}
+
+model Notification {
+  id           String    @id @default(cuid())
+  userId       String // User who should receive this notification
+  type         String // EQUIPMENT_ADDED, LICENSE_ADDED, LICENSE_EXPIRING, EMPLOYEE_TRACKED, etc.
+  title        String
+  message      String
+  entity       String? // Equipment, License, Employee, etc.
+  entityId     String? // ID of the related entity
+  actorUserId  String?
+  actorName    String?
+  dedupeKey    String?
+  metadata     String?
+  isRead       Boolean   @default(false)
+  isDismissed  Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  scheduledFor DateTime? // When to show this notification (null = show immediately)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([isDismissed])
+  @@index([createdAt])
+  @@index([type])
+  @@index([scheduledFor])
+  @@index([actorUserId])
+  @@index([dedupeKey])
+  @@map("notifications")
+}
+
+model AuditEventSetting {
+  id        String   @id @default(cuid())
+  eventKey  String   @unique
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@map("audit_event_settings")
+}
+
+model NotificationRoutingSetting {
+  eventKey  String   @id
+  inApp     Boolean  @default(true)
+  email     Boolean  @default(false)
+  slack     Boolean  @default(false)
+  teams     Boolean  @default(false)
+  settings  String   @default("{}")
+  updatedAt DateTime @updatedAt
+
+  @@map("notification_routing_settings")
+}
+
+model NotificationDispatchLog {
+  id        String   @id @default(cuid())
+  eventKey  String
+  dedupeKey String
+  channel   String
+  success   Boolean
+  error     String?
+  createdAt DateTime @default(now())
+
+  @@unique([dedupeKey, channel])
+  @@index([eventKey])
+  @@index([createdAt])
+  @@map("notification_dispatch_logs")
+}
+
+model EmployeeTracking {
+  id         String   @id @default(cuid())
+  userId     String // User who is tracking
+  employeeId String // Employee being tracked
+  createdAt  DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, employeeId])
+  @@index([userId])
+  @@index([employeeId])
+  @@map("employee_tracking")
+}
+
+model KanbanItem {
+  id          String   @id @default(cuid())
+  scope       String // PERSONAL or TEAM
+  itemType    String   @default("NOTE") // NOTE or TASK
+  title       String
+  description String?
+  status      String   @default("TODO")
+  position    Int      @default(0)
+  ownerId     String?
+  createdById String
+  assigneeId  String?
+  dueDate     DateTime?
+  completedAt DateTime?
+  archivedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  owner     User?        @relation("KanbanOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  createdBy User         @relation("KanbanCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  assignee  User?        @relation("KanbanAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  notes     KanbanNote[]
+
+  @@index([scope])
+  @@index([ownerId])
+  @@index([createdById])
+  @@index([assigneeId])
+  @@index([scope, status, position])
+  @@index([scope, ownerId, archivedAt, status, position])
+  @@index([scope, archivedAt, status, position])
+  @@index([assigneeId, archivedAt])
+  @@index([completedAt])
+  @@map("kanban_items")
+}
+
+model KanbanNote {
+  id        String   @id @default(cuid())
+  itemId    String
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  item   KanbanItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  author User       @relation("KanbanNoteAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([itemId, createdAt])
+  @@index([authorId])
+  @@map("kanban_notes")
+}
+
+model BackgroundJobLease {
+  jobKey     String   @id
+  holderId   String
+  leaseUntil DateTime
+  updatedAt  DateTime @updatedAt
+
+  @@index([leaseUntil])
+  @@map("background_job_leases")
+}
+
+model DemoSessionLease {
+  schemaName    String   @id
+  overlaySchema String
+  expiresAt     DateTime
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([expiresAt])
+  @@map("demo_session_leases")
+}

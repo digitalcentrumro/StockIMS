@@ -1,0 +1,29 @@
+export interface DashboardStatsProps {
+  totalEmployees: number
+  activeEmployees: number
+  formerEmployees: number
+  totalEquipment: number
+  assignedEquipment: number
+  inStockEquipment: number
+  transferredEquipment: number
+  totalOffices: number
+  totalLicenses: number
+  activeLicenses: number
+  expiredLicenses: number
+  renewalNeededLicenses: number
+  assignedLicenses: number
+  inStockLicenses: number
+  totalTransfers: number
+  transfersLast7Days: number
+  transfersLast30Days: number
+  transfersLast3Months: number
+  totalRecoveries: number
+  recoveriesLast7Days: number
+  recoveriesLast30Days: number
+  recoveriesLast3Months: number
+  totalNetworkEquipment: number
+  activeNetworkEquipment: number
+  inactiveNetworkEquipment: number
+  disconnectedNetworkEquipment: number
+  equipmentUtilization: number
+}
