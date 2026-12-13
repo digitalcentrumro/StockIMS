@@ -1,0 +1,8 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        STOCKIMS_VERSION: ${STOCKIMS_VERSION:-local}
+    image: ${STOCKIMS_IMAGE:-stockims/stockims-app:local}

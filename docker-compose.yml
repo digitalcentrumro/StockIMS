@@ -1,0 +1,151 @@
+name: stockims
+
+x-default-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:18-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-stockims}
+      POSTGRES_USER: ${POSTGRES_USER:-stockims}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a strong POSTGRES_PASSWORD in .env}
+    volumes:
+      - stockims-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-stockims} -d ${POSTGRES_DB:-stockims}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    pids_limit: 200
+    mem_limit: ${POSTGRES_MEMORY_LIMIT:-1g}
+    cpus: ${POSTGRES_CPU_LIMIT:-1.0}
+    logging: *default-logging
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+    ports:
+      - "${MINIO_BIND_ADDRESS:-127.0.0.1}:${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_BIND_ADDRESS:-127.0.0.1}:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - stockims-minio-data:/data
+    pids_limit: 200
+    mem_limit: ${MINIO_MEMORY_LIMIT:-1g}
+    cpus: ${MINIO_CPU_LIMIT:-1.0}
+    logging: *default-logging
+
+  migrate:
+    image: ${STOCKIMS_IMAGE:-stockims/stockims-app:local}
+    pull_policy: never
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+    command: ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 200
+    mem_limit: ${MIGRATE_MEMORY_LIMIT:-1g}
+    cpus: ${MIGRATE_CPU_LIMIT:-1.0}
+    logging: *default-logging
+
+  app:
+    image: ${STOCKIMS_IMAGE:-stockims/stockims-app:local}
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      minio:
+        condition: service_started
+    ports:
+      - "${STOCKIMS_BIND_ADDRESS:-127.0.0.1}:${STOCKIMS_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+
+      STOCKIMS_DEMO_MODE: "false"
+      STOCKIMS_DEMO_SESSION_OVERLAY: "false"
+
+      STOCKIMS_VERSION: ${STOCKIMS_VERSION:-1.0.0}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?Set NEXTAUTH_SECRET in .env}
+      STOCKIMS_BOOTSTRAP_TOKEN: ${STOCKIMS_BOOTSTRAP_TOKEN:?Set STOCKIMS_BOOTSTRAP_TOKEN in .env}
+      STOCKIMS_INTEGRATION_SECRET: ${STOCKIMS_INTEGRATION_SECRET:?Set STOCKIMS_INTEGRATION_SECRET in .env}
+      STOCKIMS_ENCRYPTION_KEY: ${STOCKIMS_ENCRYPTION_KEY:?Set STOCKIMS_ENCRYPTION_KEY in .env}
+
+      NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}
+      STOCKIMS_APP_URL: ${STOCKIMS_APP_URL:-http://localhost:3000}
+      STOCKIMS_TRUST_PROXY_HEADERS: ${STOCKIMS_TRUST_PROXY_HEADERS:-false}
+
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      STOCKIMS_DATABASE_CONNECTION_LIMIT: ${STOCKIMS_DATABASE_CONNECTION_LIMIT:-3}
+      STOCKIMS_DATABASE_POOL_TIMEOUT: ${STOCKIMS_DATABASE_POOL_TIMEOUT:-30}
+
+      STOCKIMS_STORAGE_DRIVER: ${STOCKIMS_STORAGE_DRIVER:-s3}
+      STOCKIMS_STORAGE_LOCAL_PATH: ${STOCKIMS_STORAGE_LOCAL_PATH:-/app/storage}
+      STOCKIMS_STORAGE_ENDPOINT: ${STOCKIMS_STORAGE_ENDPOINT:-http://minio:9000}
+      STOCKIMS_STORAGE_REGION: ${STOCKIMS_STORAGE_REGION:-us-east-1}
+      STOCKIMS_STORAGE_BUCKET: ${STOCKIMS_STORAGE_BUCKET:-stockims}
+      STOCKIMS_STORAGE_ACCESS_KEY: ${STOCKIMS_STORAGE_ACCESS_KEY:?Set STOCKIMS_STORAGE_ACCESS_KEY in .env}
+      STOCKIMS_STORAGE_SECRET_KEY: ${STOCKIMS_STORAGE_SECRET_KEY:?Set STOCKIMS_STORAGE_SECRET_KEY in .env}
+      STOCKIMS_STORAGE_FORCE_PATH_STYLE: ${STOCKIMS_STORAGE_FORCE_PATH_STYLE:-true}
+      STOCKIMS_STORAGE_AUTO_CREATE_BUCKET: ${STOCKIMS_STORAGE_AUTO_CREATE_BUCKET:-true}
+
+      STOCKIMS_BACKUP_LOCAL_PATH: ${STOCKIMS_BACKUP_LOCAL_PATH:-/app/backups}
+      BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:?Set BACKUP_ENCRYPTION_KEY in .env}
+      ALLOW_UNENCRYPTED_BACKUPS: ${ALLOW_UNENCRYPTED_BACKUPS:-false}
+      STOCKIMS_BACKUP_TOKEN: ${STOCKIMS_BACKUP_TOKEN:-}
+
+      AZURE_AD_CLIENT_ID: ${AZURE_AD_CLIENT_ID:-}
+      AZURE_AD_CLIENT_SECRET: ${AZURE_AD_CLIENT_SECRET:-}
+      AZURE_AD_TENANT_ID: ${AZURE_AD_TENANT_ID:-}
+      AZURE_AD_ALLOW_JIT_PROVISIONING: ${AZURE_AD_ALLOW_JIT_PROVISIONING:-false}
+      AZURE_AD_ALLOW_ACCOUNT_LINKING: ${AZURE_AD_ALLOW_ACCOUNT_LINKING:-false}
+    volumes:
+      - stockims-backups:/app/backups
+      - stockims-files:/app/storage
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"fetch('http://localhost:3000/api/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\"",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    pids_limit: 300
+    mem_limit: ${STOCKIMS_MEMORY_LIMIT:-2g}
+    cpus: ${STOCKIMS_CPU_LIMIT:-2.0}
+    logging: *default-logging
+
+volumes:
+  stockims-postgres-data:
+  stockims-minio-data:
+  stockims-backups:
+  stockims-files:
