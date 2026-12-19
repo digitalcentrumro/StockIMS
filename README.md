@@ -222,6 +222,8 @@ StockIMS is free software, released under the **[GNU Affero General Public Licen
 
 Third-party dependencies remain under their own licenses (mostly MIT, Apache-2.0, ISC, and BSD).
 
+Developed by **Digital Centrum S.R.L** · [www.digitalcentrum.ro](https://www.digitalcentrum.ro)
+
 <div align="center">
 
 <br>
