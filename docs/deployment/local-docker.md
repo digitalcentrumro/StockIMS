@@ -56,12 +56,12 @@ docker compose version
 ## Get the code
 
 ```powershell
-git clone https://github.com/gd-moarph/StockIMS.git
+git clone https://github.com/digitalcentrumro/StockIMS.git
 cd StockIMS
 ```
 
 ```bash
-git clone https://github.com/gd-moarph/StockIMS.git
+git clone https://github.com/digitalcentrumro/StockIMS.git
 cd StockIMS
 ```
 

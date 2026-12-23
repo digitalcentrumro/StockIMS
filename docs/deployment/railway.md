@@ -22,7 +22,7 @@ The container starts with `node scripts/start-stockims.mjs`, which runs the Next
 ## Prerequisites
 
 - A Railway account.
-- A GitHub fork or clone of <https://github.com/gd-moarph/StockIMS> (private or public).
+- A GitHub fork or clone of <https://github.com/digitalcentrumro/StockIMS> (private or public).
 - `openssl` (or any secure generator) to create secrets.
 
 Generate separate values. The first three must be distinct from one another and at least 32 characters:

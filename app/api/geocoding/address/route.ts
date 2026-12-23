@@ -56,7 +56,7 @@ export async function GET(req: NextRequest) {
       headers: {
         Accept: 'application/json',
         'Accept-Language': 'en',
-        'User-Agent': 'StockIMS/1.0 (+https://github.com/gd-moarph/StockIMS)',
+        'User-Agent': 'StockIMS/1.0 (+https://github.com/digitalcentrumro/StockIMS)',
       },
       next: { revalidate: 24 * 60 * 60 },
     })

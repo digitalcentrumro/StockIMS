@@ -10,7 +10,7 @@ export interface BrandingSettings {
 
 export const DEFAULT_BRANDING_SETTINGS: BrandingSettings = {
   workspaceName: 'StockIMS',
-  websiteUrl: 'https://github.com/gd-moarph/StockIMS',
+  websiteUrl: 'https://github.com/digitalcentrumro/StockIMS',
   applicationDescription: 'IT Operations Management Software',
   logoUrl: '',
   configured: false,

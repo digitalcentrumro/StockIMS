@@ -1,6 +1,6 @@
 # Deploy StockIMS on AWS
 
-This guide runs StockIMS on a single Ubuntu EC2 instance with Docker, built from your own clone of <https://github.com/gd-moarph/StockIMS>, fronted by HTTPS. It then describes optional upgrades to managed RDS PostgreSQL and native S3 storage.
+This guide runs StockIMS on a single Ubuntu EC2 instance with Docker, built from your own clone of <https://github.com/digitalcentrumro/StockIMS>, fronted by HTTPS. It then describes optional upgrades to managed RDS PostgreSQL and native S3 storage.
 
 Related docs: [README-DOCKER.md](../../README-DOCKER.md) · [Local Docker](local-docker.md) · [Railway](railway.md) · [Security](../security.md) · [Technical guide](../technical-guide.md) · [Setup wizard](../setup-wizard.md)
 
@@ -65,7 +65,7 @@ Membership in the `docker` group is effectively root access on the host; restric
 ```bash
 sudo mkdir -p /opt/stockims
 sudo chown "$USER":"$(id -gn)" /opt/stockims
-git clone https://github.com/gd-moarph/StockIMS.git /opt/stockims   # or your fork
+git clone https://github.com/digitalcentrumro/StockIMS.git /opt/stockims   # or your fork
 cd /opt/stockims
 cp .env.client.example .env
 chmod 600 .env

@@ -31,7 +31,7 @@ export function SidebarFooter({
             <div className="text-[0.75rem] font-medium leading-5 text-[hsl(var(--shell-foreground))]">
               &copy;
               <a
-                href={branding.websiteUrl || 'https://github.com/gd-moarph/StockIMS'}
+                href={branding.websiteUrl || 'https://github.com/digitalcentrumro/StockIMS'}
                 target="_blank"
                 rel="noreferrer"
                 className="ml-1 underline-offset-4 hover:underline"
