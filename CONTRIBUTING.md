@@ -4,7 +4,7 @@ Thanks for your interest in improving StockIMS! Bug reports, feature ideas, docu
 
 ## Reporting bugs and requesting features
 
-- Search [existing issues](https://github.com/gd-moarph/StockIMS/issues) first.
+- Search [existing issues](https://github.com/digitalcentrumro/StockIMS/issues) first.
 - For bugs, include: what you did, what you expected, what happened, your deployment type (Docker, Railway, AWS, dev), and relevant logs with any secrets removed.
 - **Security vulnerabilities must not be reported in public issues.** Follow [SECURITY.md](SECURITY.md).
 
@@ -13,7 +13,7 @@ Thanks for your interest in improving StockIMS! Bug reports, feature ideas, docu
 Requirements: Node.js 20+, PostgreSQL (16+; 18 recommended), and optionally Docker.
 
 ```bash
-git clone https://github.com/gd-moarph/StockIMS.git
+git clone https://github.com/digitalcentrumro/StockIMS.git
 cd StockIMS
 npm ci --legacy-peer-deps
 cp .env.client.example .env   # set DATABASE_URL to your local database and fill in the secrets

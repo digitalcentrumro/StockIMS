@@ -6,11 +6,11 @@
   "license": "AGPL-3.0-or-later",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/gd-moarph/StockIMS.git"
+    "url": "git+https://github.com/digitalcentrumro/StockIMS.git"
   },
-  "homepage": "https://github.com/gd-moarph/StockIMS#readme",
+  "homepage": "https://github.com/digitalcentrumro/StockIMS#readme",
   "bugs": {
-    "url": "https://github.com/gd-moarph/StockIMS/issues"
+    "url": "https://github.com/digitalcentrumro/StockIMS/issues"
   },
   "scripts": {
     "predev": "prisma generate",

@@ -1128,7 +1128,7 @@ export async function callStockyProvider(config: StockyConfig, messages: Array<{
     headers: {
       Authorization: `Bearer ${config.apiKey}`,
       'Content-Type': 'application/json',
-      ...(config.provider === 'openrouter' ? { 'HTTP-Referer': 'https://github.com/gd-moarph/StockIMS', 'X-Title': 'StockIMS Stocky' } : {}),
+      ...(config.provider === 'openrouter' ? { 'HTTP-Referer': 'https://github.com/digitalcentrumro/StockIMS', 'X-Title': 'StockIMS Stocky' } : {}),
     },
     body: JSON.stringify({
       model: config.model,

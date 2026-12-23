@@ -70,7 +70,7 @@ It is **free and self-hosted**. You run it on your own machine, server, or cloud
 **1. Clone the repository**
 
 ```bash
-git clone https://github.com/gd-moarph/StockIMS.git
+git clone https://github.com/digitalcentrumro/StockIMS.git
 cd StockIMS
 ```
 
@@ -202,7 +202,7 @@ npm run dev                      # start on http://localhost:3000
 Contributions are welcome: bug reports, feature ideas, documentation, and pull requests.
 
 1. Read the [contributing guide](CONTRIBUTING.md).
-2. Open an [issue](https://github.com/gd-moarph/StockIMS/issues) to discuss larger changes first.
+2. Open an [issue](https://github.com/digitalcentrumro/StockIMS/issues) to discuss larger changes first.
 3. Make sure `npm run typecheck`, `npm run lint`, and `npm run build` pass before you open a pull request.
 
 > [!CAUTION]

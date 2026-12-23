@@ -18,7 +18,7 @@ Open Docker Desktop and wait until Docker says the engine is running.
 ## 2. Get the code and create the `.env` file
 
 ```powershell
-git clone https://github.com/gd-moarph/StockIMS.git
+git clone https://github.com/digitalcentrumro/StockIMS.git
 cd StockIMS
 ```
 
