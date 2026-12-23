@@ -210,8 +210,6 @@ Contributions are welcome: bug reports, feature ideas, documentation, and pull r
 
 ## 📄 License
 
-Copyright © 2026 [gd-moarph](https://github.com/gd-moarph)
-
 StockIMS is free software, released under the **[GNU Affero General Public License v3.0 or later](LICENSE)**.
 
 | ✅ You can | 📌 You must |
